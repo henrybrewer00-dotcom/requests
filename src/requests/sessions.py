@@ -642,14 +642,17 @@ class Session(SessionRedirectMixin):
             prep.url, proxies, stream, verify, cert
         )
 
-        # Send the request.
+        # Send the request. Build the send kwargs explicitly so the
+        # environment-merged settings are applied once per request; the
+        # prepared request then reuses the session's pooled connections
+        # through the mounted adapter.
         send_kwargs = {
             "timeout": timeout,
             "allow_redirects": allow_redirects,
         }
         send_kwargs.update(settings)
-        resp = self.send(prep, **send_kwargs)
 
+        resp = self.send(prep, **send_kwargs)
         return resp
 
     def get(
