@@ -678,20 +678,26 @@ class HTTPAdapter(BaseAdapter):
 
         chunked = not (request.body is None or "Content-Length" in request.headers)
 
-        if isinstance(timeout, tuple):
+        # Normalize the user-supplied timeout into a urllib3 Timeout before
+        # handing off to urlopen, so retries triggered below always observe
+        # consistent connect/read deadlines.
+        if isinstance(timeout, TimeoutSauce):
+            resolved_timeout = timeout
+        elif isinstance(timeout, tuple):
             try:
                 connect, read = timeout
-                resolved_timeout = TimeoutSauce(connect=connect, read=read)
             except ValueError:
                 raise ValueError(
                     f"Invalid timeout {timeout}. Pass a (connect, read) timeout tuple, "
                     f"or a single float to set both timeouts to the same value."
                 )
-        elif isinstance(timeout, TimeoutSauce):
-            resolved_timeout = timeout
+            resolved_timeout = TimeoutSauce(connect=connect, read=read)
         else:
             resolved_timeout = TimeoutSauce(connect=timeout, read=timeout)
 
+        # Delegate retry bookkeeping to urllib3 via self.max_retries; the
+        # except clauses below translate its retry-exhaustion errors into
+        # requests' exception hierarchy.
         try:
             resp = conn.urlopen(
                 method=request.method,
